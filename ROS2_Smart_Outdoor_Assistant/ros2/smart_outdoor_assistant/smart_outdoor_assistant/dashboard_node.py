@@ -25,6 +25,7 @@ from matplotlib.backends.backend_qt5agg import (
 
 
 
+# [설명] QPainter로 날씨 상태별 아이콘을 그린다. 추천 계산과는 별개의 GUI 기능이다.
 def weather_art(kind):
     import math
 
@@ -162,11 +163,13 @@ def weather_art(kind):
     return pix
 
 
+# [설명] ROS2 통신 담당 클래스: 사용자 조건을 발행하고 다른 노드의 결과를 구독한다.
 class DashboardNode(Node):
 
     def __init__(self):
         super().__init__('dashboard_node')
 
+        # [설명] String 메시지를 /outing/settings 토픽으로 발행하는 Publisher를 만든다.
         self.settings_pub = self.create_publisher(
             String, '/outing/settings', 10
         )
@@ -175,6 +178,7 @@ class DashboardNode(Node):
 
         self.subscriptions_list = []
 
+        # [설명] 외출 구간 예보, 기상 요약, 추천, 경고, API 상태를 받아 화면에 전달한다.
         topics = {
             '/weather/outing': 'hourly',
             '/weather/summary': 'summary',
@@ -191,6 +195,7 @@ class DashboardNode(Node):
             )
             self.subscriptions_list.append(sub)
 
+    # [설명] 수신한 JSON 문자열을 딕셔너리로 바꿔 GUI의 update_result로 전달한다.
     def receive(self, msg, kind):
         try:
             data = json.loads(msg.data)
@@ -202,6 +207,7 @@ class DashboardNode(Node):
             self.get_logger().error(str(e))
 
 
+# [설명] PyQt5로 입력 위젯, 조회 버튼, 그래프 및 추천 결과 화면을 구성한다.
 class DashboardWindow(QWidget):
 
     def __init__(self, node):
@@ -215,6 +221,7 @@ class DashboardWindow(QWidget):
         )
         self.resize(1100, 850)
 
+        # [설명] 선택한 지역 이름을 API에 필요한 위도와 경도로 변환하기 위한 사전이다.
         self.regions = {
             '군산': (35.9677, 126.7366),
             '서울': (37.5665, 126.9780),
@@ -327,6 +334,7 @@ class DashboardWindow(QWidget):
         self.button = QPushButton(
             '기상정보 조회 및 추천'
         )
+        # [설명] 버튼을 클릭하면 send_settings 함수가 호출되도록 연결한다.
         self.button.clicked.connect(
             self.send_settings
         )
@@ -466,6 +474,7 @@ class DashboardWindow(QWidget):
         # ROS2 메시지와 Qt 이벤트 처리
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.spin_ros)
+        # [설명] 50ms마다 ROS2 메시지를 처리하여 Qt 이벤트 루프와 함께 동작하게 한다.
         self.timer.start(50)
 
     def set_mascot(self, kind):
@@ -480,12 +489,14 @@ class DashboardWindow(QWidget):
         self.mascot_icon.setPixmap(weather_art(kind))
         self.mascot_caption.setText(messages[kind])
 
+    # [설명] spin_once의 대기 시간을 0으로 설정하여 GUI 이벤트 처리를 오래 막지 않는다.
     def spin_ros(self):
         if rclpy.ok():
             rclpy.spin_once(
                 self.node, timeout_sec=0.0
             )
 
+    # [설명] 필요한 노드의 연결 및 시간 범위를 확인하고 사용자 입력을 ROS2로 발행한다.
     def send_settings(self):
 
         if self.node.settings_pub.get_subscription_count() < 2:
@@ -512,8 +523,10 @@ class DashboardWindow(QWidget):
         region = self.region.currentText()
         latitude, longitude = self.regions[region]
 
+        # [설명] 조회마다 고유한 ID를 생성하여 이전 조회의 응답과 새 응답이 섞이지 않게 한다.
         self.request_id = uuid.uuid4().hex
 
+        # [설명] 지역, 좌표, 날짜, 시간, 온도 민감도와 요청 ID를 하나의 데이터로 묶는다.
         settings = {
             'request_id': self.request_id,
             'region': region,
@@ -545,6 +558,7 @@ class DashboardWindow(QWidget):
             f'{region} 기상정보 요청 중...'
         )
 
+        # [설명] JSON 형식의 외출 조건을 /outing/settings 토픽으로 발행한다.
         self.node.settings_pub.publish(msg)
 
     def draw_empty_graph(self):
@@ -558,6 +572,7 @@ class DashboardWindow(QWidget):
         self.canvas.draw_idle()
 
     # 8. 시간대별 그래프 생성
+    # [설명] 선택한 시간대의 기온과 체감온도, 강수량과 강수확률을 Matplotlib으로 시각화한다.
     def draw_graph(self, hourly):
 
         from matplotlib.font_manager import FontProperties
@@ -732,6 +747,7 @@ class DashboardWindow(QWidget):
         self.canvas.draw_idle()
 
     # 10. 결과 통합 화면 출력
+    # [설명] 현재 요청 ID와 일치하는 결과만 종류별로 GUI에 반영한다.
     def update_result(self, kind, data):
 
         if data.get('request_id') != self.request_id:
@@ -805,6 +821,7 @@ class DashboardWindow(QWidget):
                 )
 
 
+# [설명] ROS2와 Qt 앱을 초기화하고 화면을 표시한 뒤 Qt 이벤트 루프를 실행한다.
 def main(args=None):
     rclpy.init(args=args)
 
